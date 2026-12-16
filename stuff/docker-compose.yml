@@ -1,6 +1,6 @@
 services:
   rclone-config:
-    image: rclone/rclone:1.68
+    image: rclone/rclone:1.76
     container_name: rclone-config
     env_file: ../.env
     networks:
@@ -13,7 +13,7 @@ services:
     # usage: docker compose run --rm rclone-config config
 
   stuff:
-    image: rclone/rclone:1.68
+    image: rclone/rclone:1.76
     container_name: stuff
     #user: "1000:1000"
     restart: unless-stopped
