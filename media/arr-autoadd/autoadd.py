@@ -7,6 +7,7 @@ import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
+import http.client
 import xml.etree.ElementTree as ET
 
 POLL_SECONDS = int(os.environ.get("POLL_SECONDS", "60"))
@@ -69,7 +70,9 @@ def decide_movie(radarr, release):
         return "ask", None, "could not read a film title from the release name"
     if not year:
         return "ask", None, f"no year in the release name for '{titles[0]}'"
-    wanted = {norm(t) for t in titles}
+    wanted = {norm(t) for t in titles} - {""}
+    if not wanted:
+        return "ask", None, f"can't compare the title '{titles[0]}'"
     found = radarr.call("GET", "movie/lookup", {"term": f"{titles[0]} {year}"}) or []
     matches = []
     for m in found:
@@ -96,6 +99,8 @@ def decide_series(sonarr, release):
     bare = title
     if m and m.group(1).strip():
         bare, year = m.group(1).strip(), int(m.group(2))
+    if not norm(bare):
+        return "ask", None, f"can't compare the title '{title}'"
     found = sonarr.call("GET", "series/lookup", {"term": title}) or []
     matches = []
     for s in found:
@@ -212,7 +217,7 @@ def process(arr, kind, unknown_flag, id_field, decide, add, state):
         if not r.get(id_field):
             try:
                 action, item, detail = decide(arr, title)
-            except (urllib.error.URLError, OSError, ValueError, KeyError) as e:
+            except (urllib.error.URLError, http.client.HTTPException, OSError, ValueError, KeyError) as e:
                 log(f"{arr.name}: lookup failed for {title}: {e}")
                 continue
             if action == "add":
@@ -222,7 +227,10 @@ def process(arr, kind, unknown_flag, id_field, decide, add, state):
                         add(arr, item)
                         added = True
                     except urllib.error.HTTPError as e:
-                        reason = e.read().decode(errors="replace")[:300]
+                        try:
+                            reason = e.read().decode(errors="replace")[:300]
+                        except (http.client.HTTPException, OSError):
+                            reason = str(e)
                         notify_once(state, key, f"{arr.name}: could not add {detail} for\n{title}\n{reason}")
             else:
                 notify_once(state, key, f"{arr.name}: can't auto-add this {kind}, add it by hand:\n{title}\n{detail}")
@@ -241,7 +249,7 @@ def run_once(radarr, sonarr, state):
     ):
         try:
             seen |= process(*args, state)
-        except (urllib.error.URLError, OSError, ValueError, KeyError) as e:
+        except (urllib.error.URLError, http.client.HTTPException, OSError, ValueError, KeyError) as e:
             log(f"{args[0].name}: pass failed: {e}")
             seen |= {k for k in state if k.startswith(args[0].name + ":")}
     stale = [k for k in state if k not in seen]
