@@ -191,6 +191,31 @@ services:
       - "traefik.http.services.radarr.loadbalancer.server.port=7878"
       - "com.centurylinklabs.watchtower.enable=true"
 
+  arr-autoadd:
+    image: python:3.12-slim
+    container_name: arr-autoadd
+    restart: unless-stopped
+    env_file: ../.env
+    networks:
+      - proxy
+    depends_on:
+      - sonarr
+      - radarr
+    environment:
+      - TZ=${TZ}
+      - PYTHONUNBUFFERED=1
+      - POLL_SECONDS=60
+      - SIGNAL_API_URL=http://signal-cli-rest-api:8080/v2/send
+      - SIGNAL_NUMBER=+447597360722
+      - SIGNAL_RECIPIENT=+447597360722
+    working_dir: /app
+    volumes:
+      - ./arr-autoadd/autoadd.py:/app/autoadd.py:ro
+      - ./arr-autoadd/state:/state
+      - ./sonarr/config.xml:/keys/sonarr.xml:ro
+      - ./radarr/config.xml:/keys/radarr.xml:ro
+    command: ["python", "autoadd.py"]
+
 networks:
   proxy:
     external: true
